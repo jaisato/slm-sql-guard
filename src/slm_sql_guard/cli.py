@@ -1,0 +1,103 @@
+"""Unified command-line interface for slm-sql-guard."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections.abc import Sequence
+
+from slm_sql_guard import __version__
+from slm_sql_guard.config import MODEL_PROFILE_SPECS, Settings
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Construct the CLI argument parser."""
+    parser = argparse.ArgumentParser(
+        prog="slm-sql-guard",
+        description=(
+            "SLM Structured Extraction (QLoRA + ONNX FP16), "
+            "Guardrailed Text-to-SQL (50-Table PostgreSQL) & Latency/FinOps CLI"
+        ),
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"slm-sql-guard {__version__}",
+    )
+
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    info_parser = subparsers.add_parser(
+        "info",
+        help="Display active configuration and supported SLM hardware profiles",
+    )
+    info_parser.add_argument(
+        "--profile",
+        choices=list(MODEL_PROFILE_SPECS.keys()),
+        default=None,
+        help="Optional override for the SLM model profile",
+    )
+
+    check_parser = subparsers.add_parser(
+        "config-check",
+        help="Validate runtime settings and VRAM budget constraints",
+    )
+    check_parser.add_argument(
+        "--vram-gb",
+        type=float,
+        default=None,
+        help="Optional override for the VRAM budget in GB",
+    )
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Execute the CLI entrypoint and return an exit status code."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command == "info":
+        settings = Settings(model_profile=args.profile) if args.profile is not None else Settings()
+        spec = settings.active_profile_spec
+        payload = {
+            "version": __version__,
+            "environment": settings.environment,
+            "active_profile": spec.model_dump(),
+            "onnx_precision": settings.onnx_precision,
+            "vram_budget_gb": settings.vram_budget_gb,
+            "schema_pruning_top_k": settings.schema_pruning_top_k,
+            "sql_max_heal_iterations": settings.sql_max_heal_iterations,
+            "batch_max_size": settings.batch_max_size,
+            "batch_max_wait_ms": settings.batch_max_wait_ms,
+            "supported_profiles": list(MODEL_PROFILE_SPECS.keys()),
+        }
+        print(json.dumps(payload, indent=2))
+        return 0
+
+    if args.command == "config-check":
+        try:
+            settings = (
+                Settings(vram_budget_gb=args.vram_gb) if args.vram_gb is not None else Settings()
+            )
+        except ValueError as exc:
+            print(json.dumps({"valid": False, "error": str(exc)}))
+            return 2
+
+        print(
+            json.dumps(
+                {
+                    "valid": True,
+                    "profile": settings.model_profile,
+                    "vram_budget_gb": settings.vram_budget_gb,
+                    "estimated_qlora_vram_gb": settings.active_profile_spec.estimated_qlora_vram_gb,
+                }
+            )
+        )
+        return 0
+
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

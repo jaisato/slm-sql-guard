@@ -1,0 +1,136 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "slm-sql-guard"
+version = "0.1.0"
+description = "SLM Structured Extraction Engine (QLoRA + ONNX FP16), Guardrailed Text-to-SQL Agent (50-Table PostgreSQL, AST + GDPR PII Blocking, Self-Healing Loop) & Latency/FinOps Benchmarking"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12,<3.13"
+authors = [
+  { name = "Jairo Sarabia" }
+]
+keywords = [
+  "slm",
+  "qlora",
+  "onnx-runtime",
+  "fp16",
+  "pydantic-v2",
+  "text-to-sql",
+  "sqlglot",
+  "guardrails",
+  "gdpr",
+  "self-healing",
+  "fastapi",
+  "finops",
+]
+dependencies = [
+  "fastapi>=0.115.0",
+  "httpx>=0.27.0",
+  "numpy>=2.1.0",
+  "onnx>=1.17.0",
+  "onnxruntime>=1.20.0",
+  "psycopg[binary]>=3.2.0",
+  "pydantic>=2.9.0",
+  "pydantic-settings>=2.6.0",
+  "pyyaml>=6.0.2",
+  "sqlglot>=25.24.0",
+  "streamlit>=1.39.0",
+  "uvicorn[standard]>=0.32.0",
+]
+
+[project.optional-dependencies]
+gpu = [
+  "accelerate>=1.0.0",
+  "bitsandbytes>=0.44.0",
+  "datasets>=3.0.0",
+  "optimum[onnxruntime]>=1.23.0",
+  "peft>=0.13.0",
+  "torch>=2.4.0",
+  "transformers>=4.45.0",
+  "trl>=0.11.0",
+]
+
+[dependency-groups]
+dev = [
+  "mypy>=1.13.0",
+  "pip-audit>=2.7.3",
+  "pytest>=8.3.3",
+  "pytest-asyncio>=0.24.0",
+  "pytest-cov>=5.0.0",
+  "ruff>=0.7.0",
+  "types-pyyaml>=6.0.12.20240917",
+]
+
+[project.scripts]
+slm-sql-guard = "slm_sql_guard.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/slm_sql_guard"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests", "scripts", "ui"]
+
+[tool.ruff.lint]
+select = [
+  "E",
+  "F",
+  "I",
+  "B",
+  "UP",
+  "N",
+  "SIM",
+  "RUF",
+  "C4",
+  "PIE",
+  "PT",
+]
+ignore = []
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = false
+disallow_untyped_defs = true
+packages = ["slm_sql_guard"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = [
+  "onnx.*",
+  "onnxruntime.*",
+  "sqlglot.*",
+  "streamlit.*",
+  "psycopg.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+markers = [
+  "integration: tests requiring a running PostgreSQL 17 instance",
+]
+
+[tool.coverage.run]
+source = ["src/slm_sql_guard"]
+branch = true
+omit = ["*/__main__.py"]
+
+[tool.coverage.report]
+fail_under = 88
+show_missing = true
+skip_covered = false
