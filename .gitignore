@@ -1,0 +1,39 @@
+# Python & packaging
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# Tool caches & coverage
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Secrets & local env
+.env
+.env.local
+*.pem
+*.key
+
+# Artifacts, model weights & local databases
+artifacts/
+models/
+*.onnx
+*.safetensors
+*.bin
+*.db
+*.sqlite3
+
+# OS & editor
+.DS_Store
+.idea/
+.vscode/
