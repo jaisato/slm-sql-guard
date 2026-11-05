@@ -5,9 +5,11 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Sequence
+from pathlib import Path
 
 from slm_sql_guard import __version__
 from slm_sql_guard.config import MODEL_PROFILE_SPECS, Settings
+from slm_sql_guard.extraction.synth_dataset import SyntheticDatasetGenerator
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -47,6 +49,29 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help="Optional override for the VRAM budget in GB",
+    )
+
+    ds_parser = subparsers.add_parser(
+        "generate-dataset",
+        help="Generate synthetic structured extraction train/val/test JSONL dataset",
+    )
+    ds_parser.add_argument(
+        "--samples-per-task",
+        type=int,
+        default=20,
+        help="Number of synthetic samples per extraction task type",
+    )
+    ds_parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Deterministic random seed",
+    )
+    ds_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("artifacts/datasets/structured_extraction"),
+        help="Output directory for JSONL splits and quality report",
     )
 
     return parser
@@ -92,6 +117,21 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "vram_budget_gb": settings.vram_budget_gb,
                     "estimated_qlora_vram_gb": settings.active_profile_spec.estimated_qlora_vram_gb,
                 }
+            )
+        )
+        return 0
+
+    if args.command == "generate-dataset":
+        generator = SyntheticDatasetGenerator(seed=args.seed)
+        split = generator.generate_dataset(samples_per_task=args.samples_per_task)
+        paths = generator.save_splits_jsonl(split, args.output_dir)
+        print(
+            json.dumps(
+                {
+                    "files": {k: str(v) for k, v in paths.items()},
+                    "quality_report": split.quality_report.model_dump(),
+                },
+                indent=2,
             )
         )
         return 0
