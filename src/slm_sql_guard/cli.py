@@ -9,6 +9,10 @@ from pathlib import Path
 
 from slm_sql_guard import __version__
 from slm_sql_guard.config import MODEL_PROFILE_SPECS, Settings
+from slm_sql_guard.extraction.onnx_engine import (
+    OnnxStructuredExtractor,
+    export_qlora_to_onnx_fp16,
+)
 from slm_sql_guard.extraction.qlora_trainer import QLoRAHyperparameters, QLoRATrainer
 from slm_sql_guard.extraction.synth_dataset import SyntheticDatasetGenerator
 
@@ -98,6 +102,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Directory for LoRA adapter weights and loss_curves.json",
     )
 
+    onnx_parser = subparsers.add_parser(
+        "export-onnx",
+        help="Export QLoRA adapters to ONNX Runtime FP16 and benchmark Pydantic v2 adherence",
+    )
+    onnx_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("artifacts/onnx_fp16"),
+        help="Directory for ONNX FP16 model and evaluation report",
+    )
+
     return parser
 
 
@@ -173,6 +188,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             json.dumps(
                 report.model_dump(exclude={"loss_curve"}),
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.command == "export-onnx":
+        generator = SyntheticDatasetGenerator(seed=42)
+        split = generator.generate_dataset(samples_per_task=20)
+        trainer = QLoRATrainer()
+        train_report = trainer.train(split, output_dir=args.output_dir, steps=24)
+        onnx_path = args.output_dir / "model_fp16.onnx"
+        export_report = export_qlora_to_onnx_fp16(
+            Path(train_report.adapter_weights_path),
+            onnx_path,
+        )
+        extractor = OnnxStructuredExtractor(
+            onnx_model_path=onnx_path,
+            adapter_npz_path=Path(train_report.adapter_weights_path),
+        )
+        adherence = extractor.evaluate_pydantic_adherence(split.test)
+        print(
+            json.dumps(
+                {
+                    "export": export_report.model_dump(),
+                    "adherence_benchmark": adherence.model_dump(),
+                },
                 indent=2,
             )
         )
