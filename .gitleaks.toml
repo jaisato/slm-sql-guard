@@ -1,0 +1,11 @@
+title = "slm-sql-guard gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow synthetic test fixtures and example env placeholders"
+paths = [
+  '''^\.env\.example$''',
+  '''^tests/.*''',
+]
