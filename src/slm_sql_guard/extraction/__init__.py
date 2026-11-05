@@ -1,5 +1,12 @@
 """Structured extraction schemas (Pydantic v2), synthetic dataset, QLoRA, and ONNX FP16."""
 
+from slm_sql_guard.extraction.onnx_engine import (
+    AdherenceBenchmarkReport,
+    ExtractionResult,
+    OnnxExportReport,
+    OnnxStructuredExtractor,
+    export_qlora_to_onnx_fp16,
+)
 from slm_sql_guard.extraction.qlora_trainer import (
     LossCurvePoint,
     QLoRAHyperparameters,
@@ -36,12 +43,14 @@ from slm_sql_guard.extraction.synth_dataset import (
 
 __all__ = [
     "EXTRACTION_SCHEMA_REGISTRY",
+    "AdherenceBenchmarkReport",
     "AffectedService",
     "B2BContractClauseExtraction",
     "ContractObligation",
     "DatasetQualityReport",
     "DatasetSplit",
     "DeliverySchedule",
+    "ExtractionResult",
     "ExtractionTaskType",
     "GdprDataProcessingTerms",
     "IncidentReportExtraction",
@@ -49,6 +58,8 @@ __all__ = [
     "InvoiceLineItem",
     "InvoiceParty",
     "LossCurvePoint",
+    "OnnxExportReport",
+    "OnnxStructuredExtractor",
     "OrderLine",
     "PurchaseOrderExtraction",
     "QLoRAHyperparameters",
@@ -60,6 +71,7 @@ __all__ = [
     "SyntheticDatasetGenerator",
     "SyntheticSample",
     "TaxBreakdown",
+    "export_qlora_to_onnx_fp16",
     "get_extraction_schema",
     "validate_extraction_payload",
 ]
