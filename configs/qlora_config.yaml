@@ -1,0 +1,23 @@
+profile_name: qwen2.5-3b-gpu
+qlora_bits: 4
+quant_type: nf4
+double_quant: true
+compute_dtype: fp16
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.05
+target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+learning_rate: 0.0002
+num_epochs: 3
+batch_size: 4
+gradient_accumulation_steps: 4
+warmup_ratio: 0.08
+max_seq_length: 1024
+seed: 42

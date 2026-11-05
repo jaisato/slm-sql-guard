@@ -9,6 +9,7 @@ from pathlib import Path
 
 from slm_sql_guard import __version__
 from slm_sql_guard.config import MODEL_PROFILE_SPECS, Settings
+from slm_sql_guard.extraction.qlora_trainer import QLoRAHyperparameters, QLoRATrainer
 from slm_sql_guard.extraction.synth_dataset import SyntheticDatasetGenerator
 
 
@@ -74,6 +75,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output directory for JSONL splits and quality report",
     )
 
+    train_parser = subparsers.add_parser(
+        "train-qlora",
+        help="Run QLoRA low-rank adapter fine-tuning and export loss convergence curves",
+    )
+    train_parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Optional YAML path for QLoRA hyperparameters",
+    )
+    train_parser.add_argument(
+        "--steps",
+        type=int,
+        default=36,
+        help="Optimization steps",
+    )
+    train_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("artifacts/qlora"),
+        help="Directory for LoRA adapter weights and loss_curves.json",
+    )
+
     return parser
 
 
@@ -131,6 +155,24 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "files": {k: str(v) for k, v in paths.items()},
                     "quality_report": split.quality_report.model_dump(),
                 },
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.command == "train-qlora":
+        hyperparams = (
+            QLoRAHyperparameters.from_yaml(args.config)
+            if args.config is not None
+            else QLoRAHyperparameters()
+        )
+        generator = SyntheticDatasetGenerator(seed=hyperparams.seed)
+        split = generator.generate_dataset(samples_per_task=20)
+        trainer = QLoRATrainer(hyperparams=hyperparams)
+        report = trainer.train(split, output_dir=args.output_dir, steps=args.steps)
+        print(
+            json.dumps(
+                report.model_dump(exclude={"loss_curve"}),
                 indent=2,
             )
         )

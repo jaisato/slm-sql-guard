@@ -1,5 +1,11 @@
 """Structured extraction schemas (Pydantic v2), synthetic dataset, QLoRA, and ONNX FP16."""
 
+from slm_sql_guard.extraction.qlora_trainer import (
+    LossCurvePoint,
+    QLoRAHyperparameters,
+    QLoRATrainer,
+    QLoRATrainingReport,
+)
 from slm_sql_guard.extraction.schemas import (
     EXTRACTION_SCHEMA_REGISTRY,
     AffectedService,
@@ -42,8 +48,12 @@ __all__ = [
     "InvoiceExtraction",
     "InvoiceLineItem",
     "InvoiceParty",
+    "LossCurvePoint",
     "OrderLine",
     "PurchaseOrderExtraction",
+    "QLoRAHyperparameters",
+    "QLoRATrainer",
+    "QLoRATrainingReport",
     "RemediationAction",
     "SlaPenaltyTier",
     "SupplierSummary",
