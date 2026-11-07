@@ -1,0 +1,46 @@
+# Reference Service Economics & FinOps Pricing Catalog (EUR / USD parity 2026)
+currency: USD
+default_baseline_monthly_queries: 100000
+scale_multiplier: 10
+
+# Average token profile for Text-to-SQL + Structured Extraction workloads:
+# - Unpruned 50-table corporate DDL prompt: ~4,200 input tokens + 240 output tokens
+# - Schema-Pruned DDL prompt (~84% reduction): ~680 input tokens + 240 output tokens
+workload_tokens:
+  unpruned_input_tokens: 4200
+  pruned_input_tokens: 680
+  avg_output_tokens: 240
+  self_healing_retry_rate: 0.12
+
+commercial_apis:
+  gpt-4o:
+    display_name: "OpenAI GPT-4o"
+    input_usd_per_1m_tokens: 2.50
+    output_usd_per_1m_tokens: 10.00
+    external_data_egress: true
+  claude-3-5-sonnet:
+    display_name: "Anthropic Claude 3.5 Sonnet"
+    input_usd_per_1m_tokens: 3.00
+    output_usd_per_1m_tokens: 15.00
+    external_data_egress: true
+  gemini-1-5-pro:
+    display_name: "Google Gemini 1.5 Pro"
+    input_usd_per_1m_tokens: 1.25
+    output_usd_per_1m_tokens: 5.00
+    external_data_egress: true
+
+self_hosted_slm_tiers:
+  workstation-rtx4070-8gb-amortized:
+    display_name: "On-Prem Workstation GPU (8 GB VRAM, ONNX FP16 Amortized)"
+    fixed_monthly_node_usd: 95.00
+    sustained_rps_per_node: 42.0
+    utilization_headroom_factor: 0.60
+    vram_gb: 8.0
+    external_data_egress: false
+  cloud-single-gpu-onnx-fp16:
+    display_name: "Cloud Single-GPU Node (g4dn.xlarge / L4 Spot ONNX FP16)"
+    fixed_monthly_node_usd: 265.00
+    sustained_rps_per_node: 55.0
+    utilization_headroom_factor: 0.65
+    vram_gb: 16.0
+    external_data_egress: false

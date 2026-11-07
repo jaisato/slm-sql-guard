@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -241,6 +242,52 @@ class OnnxStructuredExtractor:
             latency_ms=elapsed_ms,
             onnx_precision="fp16",
         )
+
+    def extract_batch(
+        self,
+        items: Sequence[tuple[str, ExtractionTaskType | None]],
+    ) -> list[ExtractionResult]:
+        """Run a single vectorized ONNX FP16 inference pass across a micro-batch of documents."""
+        if not items:
+            return []
+        t0 = time.perf_counter()
+        batch_features = np.vstack([self._featurize(doc) for doc, _ in items])
+        outputs = self.session.run(["probabilities"], {"input_features": batch_features})
+        probs_matrix = np.asarray(outputs[0], dtype=np.float32)
+
+        results: list[ExtractionResult] = []
+        per_item_start = time.perf_counter()
+        onnx_amortized_ms = (per_item_start - t0) * 1000.0 / len(items)
+
+        for idx, (doc_text, override_task) in enumerate(items):
+            t_item = time.perf_counter()
+            probs = probs_matrix[idx]
+            best_idx = int(np.argmax(probs))
+            confidence = round(float(probs[best_idx]), 4)
+            effective_task = override_task or INDEX_TO_TASK[best_idx]
+
+            candidate = self._decode_structured_fields(doc_text, effective_task)
+            repaired = False
+            try:
+                validated_model = validate_extraction_payload(effective_task, candidate)
+            except ValidationError:
+                repaired_candidate = self.repair_candidate_payload(effective_task, candidate)
+                validated_model = validate_extraction_payload(effective_task, repaired_candidate)
+                repaired = True
+
+            item_ms = round(onnx_amortized_ms + (time.perf_counter() - t_item) * 1000.0, 3)
+            results.append(
+                ExtractionResult(
+                    task_type=effective_task,
+                    routing_confidence=confidence,
+                    validated_payload=validated_model.model_dump(),
+                    pydantic_valid=True,
+                    repaired=repaired,
+                    latency_ms=item_ms,
+                    onnx_precision="fp16",
+                )
+            )
+        return results
 
     @staticmethod
     def repair_candidate_payload(

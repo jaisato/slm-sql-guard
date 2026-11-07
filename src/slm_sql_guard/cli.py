@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from slm_sql_guard import __version__
+from slm_sql_guard.benchmarking import FinOpsSimulator, LatencyMemoryProfiler
 from slm_sql_guard.config import MODEL_PROFILE_SPECS, Settings
 from slm_sql_guard.extraction.onnx_engine import (
     OnnxStructuredExtractor,
@@ -175,6 +176,46 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional initial SQL candidate (e.g., to test 1-iteration self-healing)",
     )
 
+    bench_parser = subparsers.add_parser(
+        "benchmark",
+        help="Run empirical p50/p95/p99 latency and VRAM/RAM footprint benchmarks",
+    )
+    bench_parser.add_argument(
+        "--num-requests",
+        type=int,
+        default=32,
+        help="Number of extraction requests to benchmark (sequential vs DynamicBatcher)",
+    )
+    bench_parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=8,
+        help="Maximum batch size for DynamicBatcher",
+    )
+
+    finops_parser = subparsers.add_parser(
+        "finops",
+        help="Simulate 1x vs 10x Service Economics (SLM ONNX FP16 vs commercial frontier APIs)",
+    )
+    finops_parser.add_argument(
+        "--monthly-queries",
+        type=int,
+        default=100_000,
+        help="Baseline 1x monthly query volume",
+    )
+    finops_parser.add_argument(
+        "--slm-tier",
+        type=str,
+        default="cloud-single-gpu-onnx-fp16",
+        help="Self-hosted SLM ONNX FP16 hardware tier",
+    )
+    finops_parser.add_argument(
+        "--reference-api",
+        type=str,
+        default="gpt-4o",
+        help="Reference commercial frontier API",
+    )
+
     return parser
 
 
@@ -334,6 +375,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
         return 0 if resp.status in ("SUCCESS", "HEALED_SUCCESS") else 4
+
+    if args.command == "benchmark":
+        profiler = LatencyMemoryProfiler()
+        bench_report = profiler.run(
+            num_requests=args.num_requests,
+            batch_max_size=args.batch_size,
+        )
+        print(json.dumps(bench_report.model_dump(), indent=2))
+        return 0
+
+    if args.command == "finops":
+        sim = FinOpsSimulator()
+        finops_report = sim.simulate(
+            baseline_monthly_queries=args.monthly_queries,
+            slm_tier=args.slm_tier,
+            reference_api=args.reference_api,
+        )
+        print(json.dumps(finops_report.model_dump(), indent=2))
+        return 0
 
     return 1
 
