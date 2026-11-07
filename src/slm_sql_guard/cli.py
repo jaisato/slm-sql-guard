@@ -15,7 +15,7 @@ from slm_sql_guard.extraction.onnx_engine import (
 )
 from slm_sql_guard.extraction.qlora_trainer import QLoRAHyperparameters, QLoRATrainer
 from slm_sql_guard.extraction.synth_dataset import SyntheticDatasetGenerator
-from slm_sql_guard.sql_agent import build_50_table_catalog
+from slm_sql_guard.sql_agent import SchemaContextPruner, build_50_table_catalog
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -123,6 +123,23 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("artifacts/postgres_50_tables"),
         help="Output directory for SQL files",
+    )
+
+    prune_parser = subparsers.add_parser(
+        "prune-schema",
+        help="Prune the 50-table schema for a natural-language analytical question",
+    )
+    prune_parser.add_argument(
+        "--question",
+        type=str,
+        required=True,
+        help="Natural language analytical query",
+    )
+    prune_parser.add_argument(
+        "--top-k",
+        type=int,
+        default=6,
+        help="Maximum seed tables to select",
     )
 
     return parser
@@ -249,6 +266,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "seed_path": str(seed_path),
                     "total_pii_columns": len(catalog.get_global_pii_column_names()),
                 },
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.command == "prune-schema":
+        pruner = SchemaContextPruner()
+        res = pruner.prune(args.question, top_k=args.top_k)
+        print(
+            json.dumps(
+                res.model_dump(exclude={"pruned_ddl"}),
                 indent=2,
             )
         )
