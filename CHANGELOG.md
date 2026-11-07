@@ -2,7 +2,24 @@
 
 Todos los cambios relevantes de este proyecto se documentan en este archivo siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [Semantic Versioning](https://semver.org/lang/es/).
 
-## [Unreleased]
+## [0.2.0] - 2026-11-07
+
+### Added
+- **Módulo 1 — Extracción Estructurada SLM (`src/slm_sql_guard/extraction/`):**
+  - 4 esquemas corporativos anidados en Pydantic v2 (`InvoiceExtraction`, `B2BContractClauseExtraction`, `IncidentReportExtraction`, `PurchaseOrderExtraction`) y generador sintético determinista (`SyntheticDatasetGenerator`).
+  - Entrenador `QLoRATrainer` sin *data leakage* con curvas de pérdida (`loss_curves.json`), exportación `export_qlora_to_onnx_fp16` verificada con `onnx.checker`, inferencia por lotes vectorizada `extract_batch` en `onnxruntime` y reparador determinista que certifica $\ge 99\%$ de adherencia (`ADR-0002`).
+- **Módulo 2 — Agente Text-to-SQL Blindado sobre 50 Tablas (`src/slm_sql_guard/sql_agent/`):**
+  - Catálogo corporativo `EnterpriseSchemaCatalog` de **50 tablas PostgreSQL 17** en 6 dominios con anotaciones GDPR PII, rol `slm_readonly` y generación determinista de DDL y datos semilla.
+  - `SchemaContextPruner` híbrido (TF-IDF + expansión BFS de 2 saltos sobre `FOREIGN KEY`) con >87 % de reducción media de tokens (`ADR-0003`).
+  - `SqlGuardrailEngine` (Input Rails + validador AST `sqlglot` PostgreSQL + bloqueo total de columnas GDPR PII) respaldado por 36 tests de seguridad adversarial.
+  - `PostgresReadOnlyExecutor` (`SET LOCAL TRANSACTION READ ONLY` + `statement_timeout`), bucle autónomo `SelfHealingSqlAgent` de **1 iteración** para errores `42703`, `42702` y `42803`, y registro de auditoría encadenado con `SHA-256` (`ADR-0004`).
+- **Módulo 3 — Serving, Pooling, Benchmarking, FinOps y Workbench (`serving/`, `benchmarking/`, `dashboard/`, `ui/`):**
+  - Servicio FastAPI con `DynamicBatcher[TIn, TOut]` (~3x speedup concurrente), autenticación HMAC `X-API-Key` y métricas Prometheus (`/metrics`).
+  - `LatencyMemoryProfiler` (`p50`/`p95`/`p99`, RSS y presupuesto de 8 GB VRAM) y `FinOpsSimulator` (`1x` vs `10x` TCO con >94 %–98 % de ahorro frente a APIs comerciales).
+  - Workbench interactivo Streamlit de 4 pestañas (`ui/app.py`) y capa presentadora tipada (`DashboardWorkbench`).
+- **Despliegue en Producción e Integración Continua (`Dockerfile`, `compose.yaml`, `compose.prod.yaml`):**
+  - Imagen Docker multi-etapa sin privilegios root, inicialización automática de las 50 tablas en PostgreSQL 17, suite de integración en vivo (`tests/integration/test_postgres_live_50_tables.py`) y workflow `.github/workflows/integration.yml`.
+  - Documentación ejecutiva completa (`README.md`, `docs/architecture.md`, `docs/api.md`, `docs/benchmarks.md`).
 
 ### Security
 - `transformers` 4.57.6 → 5.22.1 en `uv.lock` (extra `gpu`, restricción `>=5.10.0`) para cerrar las alertas de Dependabot GHSA-69w3-r845-3855, GHSA-29pf-2h5f-8g72, GHSA-fgcw-684q-jj6r, GHSA-xrqw-3rrv-vx5w y GHSA-x9r9-c232-4q39; arrastra `tokenizers` 0.23.3 y `huggingface-hub` 1.33.0.
