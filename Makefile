@@ -31,5 +31,8 @@ bench: ## Ejecuta el benchmark empírico de latencia (p50/p95), memoria y econom
 api: ## Inicia el servidor FastAPI con Dynamic Request Pooling
 	uv run uvicorn slm_sql_guard.serving.app:get_asgi_app --factory --host 0.0.0.0 --port 8000
 
+ui: ## Inicia el workbench interactivo Streamlit de 4 pestañas
+	uv run streamlit run ui/app.py --server.port 8501
+
 clean: ## Limpia cachés locales de herramientas
 	find . -type d -name "__pycache__" -exec rm -d {} + 2>/dev/null || true
