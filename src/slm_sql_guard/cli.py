@@ -17,6 +17,7 @@ from slm_sql_guard.extraction.qlora_trainer import QLoRAHyperparameters, QLoRATr
 from slm_sql_guard.extraction.synth_dataset import SyntheticDatasetGenerator
 from slm_sql_guard.sql_agent import (
     SchemaContextPruner,
+    SelfHealingSqlAgent,
     SqlGuardrailEngine,
     build_50_table_catalog,
 )
@@ -155,6 +156,23 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         required=True,
         help="Candidate SQL query to inspect",
+    )
+
+    q_parser = subparsers.add_parser(
+        "query-sql",
+        help="Run end-to-end Guardrailed & Self-Healing Text-to-SQL over the 50-table schema",
+    )
+    q_parser.add_argument(
+        "--question",
+        type=str,
+        required=True,
+        help="Natural language analytical question",
+    )
+    q_parser.add_argument(
+        "--initial-sql",
+        type=str,
+        default=None,
+        help="Optional initial SQL candidate (e.g., to test 1-iteration self-healing)",
     )
 
     return parser
@@ -302,6 +320,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         ast_res = guard.validate_sql_ast(args.sql)
         print(json.dumps(ast_res.model_dump(), indent=2))
         return 0 if ast_res.allowed else 3
+
+    if args.command == "query-sql":
+        agent = SelfHealingSqlAgent()
+        resp = agent.answer(
+            args.question,
+            initial_sql_override=args.initial_sql,
+        )
+        print(
+            json.dumps(
+                resp.model_dump(exclude={"pruning"}),
+                indent=2,
+            )
+        )
+        return 0 if resp.status in ("SUCCESS", "HEALED_SUCCESS") else 4
 
     return 1
 

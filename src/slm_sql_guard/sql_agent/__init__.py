@@ -30,8 +30,18 @@ from slm_sql_guard.sql_agent.schema_pruner import (
     SchemaPruningResult,
     default_pruning_benchmark_cases,
 )
+from slm_sql_guard.sql_agent.self_healing import (
+    AgentResponseStatus,
+    AuditTrailEvent,
+    SelfHealingSqlAgent,
+    SelfHealingSqlResponse,
+    SqlAttemptRecord,
+    SqlAuditLogger,
+)
 
 __all__ = [
+    "AgentResponseStatus",
+    "AuditTrailEvent",
     "CatalogValidatingInMemoryExecutor",
     "ColumnMetadata",
     "EnterpriseDomain",
@@ -46,7 +56,11 @@ __all__ = [
     "ReadOnlyExecutionResult",
     "SchemaContextPruner",
     "SchemaPruningResult",
+    "SelfHealingSqlAgent",
+    "SelfHealingSqlResponse",
     "SqlAstValidationResult",
+    "SqlAttemptRecord",
+    "SqlAuditLogger",
     "SqlErrorCategory",
     "SqlExecutorProtocol",
     "SqlGuardrailEngine",
