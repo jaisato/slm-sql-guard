@@ -15,6 +15,7 @@ from slm_sql_guard.extraction.onnx_engine import (
 )
 from slm_sql_guard.extraction.qlora_trainer import QLoRAHyperparameters, QLoRATrainer
 from slm_sql_guard.extraction.synth_dataset import SyntheticDatasetGenerator
+from slm_sql_guard.sql_agent import build_50_table_catalog
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -111,6 +112,17 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("artifacts/onnx_fp16"),
         help="Directory for ONNX FP16 model and evaluation report",
+    )
+
+    ddl_parser = subparsers.add_parser(
+        "export-schema-ddl",
+        help="Export PostgreSQL 17 50-table DDL, seed SQL, and GDPR PII catalog summary",
+    )
+    ddl_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("artifacts/postgres_50_tables"),
+        help="Output directory for SQL files",
     )
 
     return parser
@@ -213,6 +225,29 @@ def main(argv: Sequence[str] | None = None) -> int:
                 {
                     "export": export_report.model_dump(),
                     "adherence_benchmark": adherence.model_dump(),
+                },
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.command == "export-schema-ddl":
+        catalog = build_50_table_catalog()
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        ddl_path = args.output_dir / "01_schema_50_tables.sql"
+        seed_path = args.output_dir / "02_seed_50_tables.sql"
+        ddl_path.write_text(
+            catalog.render_postgres_ddl(include_readonly_role=True),
+            encoding="utf-8",
+        )
+        seed_path.write_text(catalog.render_seed_sql(rows_per_table=3), encoding="utf-8")
+        print(
+            json.dumps(
+                {
+                    "table_count": len(catalog.tables),
+                    "ddl_path": str(ddl_path),
+                    "seed_path": str(seed_path),
+                    "total_pii_columns": len(catalog.get_global_pii_column_names()),
                 },
                 indent=2,
             )
