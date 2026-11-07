@@ -25,6 +25,9 @@ def test_catalog_has_exact_50_tables_across_6_domains() -> None:
     # Verify every foreign key points to an existing table and column
     for table in catalog.tables:
         assert table.primary_key == "id"
+        for col in table.columns:
+            assert col.name == col.name.lower()
+            assert col.sql_type == col.sql_type.strip()
         for target_table in table.foreign_key_targets:
             assert target_table in table_names
 

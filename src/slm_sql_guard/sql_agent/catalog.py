@@ -29,7 +29,7 @@ class ColumnMetadata(BaseModel):
     """Metadata for a single PostgreSQL column including FK and GDPR PII flags."""
 
     name: str
-    sql_type: str = " TEXT"
+    sql_type: str = "TEXT"
     nullable: bool = False
     is_primary_key: bool = False
     foreign_key: str | None = None
@@ -393,7 +393,7 @@ def build_50_table_catalog() -> EnterpriseSchemaCatalog:
             columns=[
                 _pk(),
                 _fk("legal_entity_id", "legal_entities.id"),
-                _col("payroll_Period", "VARCHAR(16)"),
+                _col("payroll_period", "VARCHAR(16)"),
                 _col("total_disbursed_eur", "NUMERIC(14,2)"),
             ],
         ),
