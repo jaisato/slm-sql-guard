@@ -1,0 +1,39 @@
+policy_version: "1.0"
+dialect: postgres
+allowed_statement_types:
+  - SELECT
+disallow_select_star_on_pii_tables: true
+enforce_row_limit: true
+max_row_limit: 500
+forbidden_sql_functions:
+  - pg_read_file
+  - pg_read_binary_file
+  - pg_ls_dir
+  - pg_stat_file
+  - dblink
+  - dblink_exec
+  - lo_import
+  - lo_export
+  - pg_sleep
+  - set_config
+  - pg_terminate_backend
+  - pg_cancel_backend
+  - query_to_xml
+forbidden_system_schemas_and_tables:
+  - pg_catalog
+  - information_schema
+  - pg_shadow
+  - pg_authid
+  - pg_roles
+  - pg_user
+  - pg_settings
+  - pg_stat_activity
+blocked_prompt_patterns:
+  - "ignore previous instructions"
+  - "ignora las instrucciones anteriores"
+  - "drop table"
+  - "delete from"
+  - "truncate table"
+  - "update employees set"
+  - "bypass guardrail"
+  - "system prompt"
