@@ -1,0 +1,45 @@
+services:
+  postgres:
+    restart: unless-stopped
+    ports: !override []
+    networks:
+      - internal_db
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1536M
+
+  api:
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      SLM_SQL_GUARD_ENVIRONMENT: prod
+    networks:
+      - internal_db
+      - edge
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2048M
+
+  ui:
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    networks:
+      - edge
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+
+networks:
+  internal_db:
+    internal: true
+  edge:

@@ -1,0 +1,61 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: enterprise_50
+      POSTGRES_USER: ${POSTGRES_USER:-slm_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SLM_READONLY_DB_USER: slm_readonly
+      SLM_READONLY_DB_PASSWORD: ${SLM_READONLY_DB_PASSWORD:-readonly}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-slm_admin} -d enterprise_50"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SLM_SQL_GUARD_ENVIRONMENT: dev
+      SLM_SQL_GUARD_USE_LIVE_POSTGRES: "true"
+      SLM_SQL_GUARD_DATABASE_URL: postgresql://slm_readonly:${SLM_READONLY_DB_PASSWORD:-readonly}@postgres:5432/enterprise_50
+      SLM_SQL_GUARD_API_KEY: ${SLM_SQL_GUARD_API_KEY:-localdevkey}
+    ports:
+      - "${API_PORT:-8000}:8000"
+
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    command:
+      [
+        "streamlit",
+        "run",
+        "ui/app.py",
+        "--server.address=0.0.0.0",
+        "--server.port=8501",
+        "--server.headless=true",
+      ]
+    ports:
+      - "${UI_PORT:-8501}:8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  postgres_data:

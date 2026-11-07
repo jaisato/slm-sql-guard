@@ -63,8 +63,9 @@ class SqlExecutorProtocol(Protocol):
 class PostgresReadOnlyExecutor:
     """Executes SQL against a live PostgreSQL 17 instance inside SET TRANSACTION READ ONLY."""
 
-    def __init__(self, dsn: str) -> None:
+    def __init__(self, dsn: str, catalog: EnterpriseSchemaCatalog | None = None) -> None:
         self.dsn = dsn
+        self._analyzer = CatalogValidatingInMemoryExecutor(catalog)
 
     def execute_readonly(
         self,
@@ -107,12 +108,23 @@ class PostgresReadOnlyExecutor:
             ).splitlines()[0]
             hint_msg = (getattr(diag, "message_hint", None) if diag else None) or ""
             category = _map_sqlstate_to_category(sqlstate)
+            offending_id: str | None = None
+            suggested_rep: str | None = None
+            if sqlstate in ("42703", "42702", "42803"):
+                inferred = self._analyzer.execute_readonly(sql)
+                if inferred.diagnostic_trace is not None:
+                    offending_id = inferred.diagnostic_trace.offending_identifier
+                    suggested_rep = inferred.diagnostic_trace.suggested_replacement
+                    if not hint_msg:
+                        hint_msg = inferred.diagnostic_trace.hint
             trace = PostgresDiagnosticTrace(
                 sqlstate=sqlstate,
                 error_category=category,
                 message=primary_msg,
                 hint=hint_msg,
                 failed_sql=sql,
+                offending_identifier=offending_id,
+                suggested_replacement=suggested_rep,
             )
             return ReadOnlyExecutionResult(
                 succeeded=False,

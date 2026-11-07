@@ -34,5 +34,14 @@ api: ## Inicia el servidor FastAPI con Dynamic Request Pooling
 ui: ## Inicia el workbench interactivo Streamlit de 4 pestañas
 	uv run streamlit run ui/app.py --server.port 8501
 
+up: ## Levanta PostgreSQL 17 (50 tablas), FastAPI y Streamlit vía Docker Compose
+	docker compose up -d --build
+
+down: ## Detiene los contenedores de Docker Compose
+	docker compose down
+
+test-integration: ## Ejecuta los tests de integración contra PostgreSQL 17 real
+	uv run pytest -m integration -v
+
 clean: ## Limpia cachés locales de herramientas
 	find . -type d -name "__pycache__" -exec rm -d {} + 2>/dev/null || true

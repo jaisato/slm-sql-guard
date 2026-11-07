@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import Literal
 
@@ -221,7 +222,20 @@ class EnterpriseSchemaCatalog(BaseModel):
                     elif "TIMESTAMP" in col.sql_type:
                         vals.append(f"'2026-03-{row_id:02d} 10:00:00'")
                     else:
-                        vals.append(f"'{table.table_name}_{col.name}_{row_id}'")
+                        if col.name.endswith("status"):
+                            raw_txt = "ACTIVE" if row_id % 2 == 1 else "ARCHIVED"
+                        else:
+                            raw_txt = f"{table.table_name}_{col.name}_{row_id}"
+                        len_match = re.search(r"(?:VAR)?CHAR\((\d+)\)", col.sql_type.upper())
+                        if len_match:
+                            max_len = int(len_match.group(1))
+                            if len(raw_txt) > max_len:
+                                suffix = str(row_id)
+                                prefix_budget = max(0, max_len - len(suffix))
+                                raw_txt = (
+                                    col.name.replace("_", "").upper()[:prefix_budget] + suffix
+                                )[:max_len]
+                        vals.append(f"'{raw_txt}'")
                 cols_str = ", ".join(col_names)
                 vals_str = ", ".join(vals)
                 statements.append(
