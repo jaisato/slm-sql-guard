@@ -7,11 +7,25 @@ from slm_sql_guard.sql_agent.catalog import (
     TableMetadata,
     build_50_table_catalog,
 )
+from slm_sql_guard.sql_agent.schema_pruner import (
+    PrunedTableScore,
+    PruningBenchmarkCase,
+    PruningEvaluationReport,
+    SchemaContextPruner,
+    SchemaPruningResult,
+    default_pruning_benchmark_cases,
+)
 
 __all__ = [
     "ColumnMetadata",
     "EnterpriseDomain",
     "EnterpriseSchemaCatalog",
+    "PrunedTableScore",
+    "PruningBenchmarkCase",
+    "PruningEvaluationReport",
+    "SchemaContextPruner",
+    "SchemaPruningResult",
     "TableMetadata",
     "build_50_table_catalog",
+    "default_pruning_benchmark_cases",
 ]
