@@ -7,6 +7,14 @@ from slm_sql_guard.sql_agent.catalog import (
     TableMetadata,
     build_50_table_catalog,
 )
+from slm_sql_guard.sql_agent.executor import (
+    CatalogValidatingInMemoryExecutor,
+    PostgresDiagnosticTrace,
+    PostgresReadOnlyExecutor,
+    ReadOnlyExecutionResult,
+    SqlErrorCategory,
+    SqlExecutorProtocol,
+)
 from slm_sql_guard.sql_agent.guardrails import (
     GuardrailPolicyConfig,
     InputRailResult,
@@ -24,17 +32,23 @@ from slm_sql_guard.sql_agent.schema_pruner import (
 )
 
 __all__ = [
+    "CatalogValidatingInMemoryExecutor",
     "ColumnMetadata",
     "EnterpriseDomain",
     "EnterpriseSchemaCatalog",
     "GuardrailPolicyConfig",
     "InputRailResult",
+    "PostgresDiagnosticTrace",
+    "PostgresReadOnlyExecutor",
     "PrunedTableScore",
     "PruningBenchmarkCase",
     "PruningEvaluationReport",
+    "ReadOnlyExecutionResult",
     "SchemaContextPruner",
     "SchemaPruningResult",
     "SqlAstValidationResult",
+    "SqlErrorCategory",
+    "SqlExecutorProtocol",
     "SqlGuardrailEngine",
     "TableMetadata",
     "ViolationCode",
