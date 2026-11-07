@@ -25,6 +25,9 @@ check: lint typecheck test ## Ejecuta todas las puertas de calidad (lint + mypy 
 audit: ## Ejecuta auditoría de vulnerabilidades en dependencias
 	uv run pip-audit --skip-editable
 
+bench: ## Ejecuta el benchmark empírico de latencia (p50/p95), memoria y economía FinOps (1x vs 10x)
+	uv run python scripts/run_benchmarks.py
+
 api: ## Inicia el servidor FastAPI con Dynamic Request Pooling
 	uv run uvicorn slm_sql_guard.serving.app:get_asgi_app --factory --host 0.0.0.0 --port 8000
 

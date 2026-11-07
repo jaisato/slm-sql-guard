@@ -14,6 +14,12 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from slm_sql_guard import __version__
+from slm_sql_guard.benchmarking import (
+    FinOpsComparisonReport,
+    FinOpsSimulator,
+    LatencyMemoryBenchmarkReport,
+    LatencyMemoryProfiler,
+)
 from slm_sql_guard.config import Settings, get_settings
 from slm_sql_guard.extraction import (
     ExtractionResult,
@@ -86,6 +92,23 @@ class HealthResponse(BaseModel):
     pooling_stats: PooledBatchStats
 
 
+class BenchmarkRunRequest(BaseModel):
+    """Payload for empirical latency (p50/p95/p99) and memory footprint benchmark."""
+
+    num_requests: int = Field(default=24, ge=4, le=256)
+    batch_max_size: int = Field(default=8, ge=1, le=32)
+    batch_max_wait_ms: float = Field(default=10.0, ge=0.5, le=250.0)
+
+
+class FinOpsSimulateRequest(BaseModel):
+    """Payload for 1x vs 10x Service Economics & FinOps TCO simulation."""
+
+    baseline_monthly_queries: int = Field(default=100_000, ge=1_000, le=50_000_000)
+    scale_multiplier: int = Field(default=10, ge=2, le=100)
+    slm_tier: str = "cloud-single-gpu-onnx-fp16"
+    reference_api: str = "gpt-4o"
+
+
 def _ensure_serving_onnx_extractor(
     artifacts_dir: Path, profile_name: str
 ) -> OnnxStructuredExtractor:
@@ -124,7 +147,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
         def _run_batch(items: list[ExtractRequest]) -> list[ExtractionResult]:
-            return [extractor.extract(req.document_text, task_type=req.task_type) for req in items]
+            return extractor.extract_batch([(req.document_text, req.task_type) for req in items])
 
         batcher = DynamicBatcher(
             _run_batch,
@@ -262,6 +285,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             chain_integrity_valid=agent.audit_logger.verify_chain_integrity(),
             events=recent,
         )
+
+    @app.post(
+        "/v1/benchmark/run",
+        response_model=LatencyMemoryBenchmarkReport,
+        dependencies=[Depends(verify_api_key)],
+    )
+    async def benchmark_run_endpoint(
+        payload: BenchmarkRunRequest,
+        request: Request,
+    ) -> LatencyMemoryBenchmarkReport:
+        active_cfg: Settings = request.app.state.settings
+        profiler = LatencyMemoryProfiler(
+            artifacts_dir=active_cfg.artifacts_dir / "serving_onnx",
+            profile_name=active_cfg.model_profile,
+            vram_budget_gb=active_cfg.vram_budget_gb,
+        )
+        return await profiler.run_async(
+            num_requests=payload.num_requests,
+            batch_max_size=payload.batch_max_size,
+            batch_max_wait_ms=payload.batch_max_wait_ms,
+        )
+
+    @app.post(
+        "/v1/economics/simulate",
+        response_model=FinOpsComparisonReport,
+        dependencies=[Depends(verify_api_key)],
+    )
+    async def economics_simulate_endpoint(
+        payload: FinOpsSimulateRequest,
+    ) -> FinOpsComparisonReport:
+        simulator = FinOpsSimulator()
+        try:
+            return await asyncio.to_thread(
+                simulator.simulate,
+                baseline_monthly_queries=payload.baseline_monthly_queries,
+                scale_multiplier=payload.scale_multiplier,
+                slm_tier=payload.slm_tier,
+                reference_api=payload.reference_api,
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=str(exc),
+            ) from exc
 
     return app
 
