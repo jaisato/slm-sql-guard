@@ -25,5 +25,8 @@ check: lint typecheck test ## Ejecuta todas las puertas de calidad (lint + mypy 
 audit: ## Ejecuta auditoría de vulnerabilidades en dependencias
 	uv run pip-audit --skip-editable
 
+api: ## Inicia el servidor FastAPI con Dynamic Request Pooling
+	uv run uvicorn slm_sql_guard.serving.app:get_asgi_app --factory --host 0.0.0.0 --port 8000
+
 clean: ## Limpia cachés locales de herramientas
 	find . -type d -name "__pycache__" -exec rm -d {} + 2>/dev/null || true

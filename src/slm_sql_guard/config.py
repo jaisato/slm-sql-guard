@@ -97,6 +97,7 @@ class Settings(BaseSettings):
     vram_budget_gb: float = Field(default=8.0, gt=0.0, le=80.0)
 
     # PostgreSQL 17 50-table corporate schema settings
+    use_live_postgres: bool = False
     database_url: str = "postgresql://slm_readonly:slm_readonly@localhost:5432/enterprise_50"
     database_admin_url: str = "postgresql://slm_admin:slm_admin@localhost:5432/enterprise_50"
     sql_statement_timeout_ms: int = Field(default=3000, ge=100, le=60000)
