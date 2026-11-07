@@ -7,6 +7,13 @@ from slm_sql_guard.sql_agent.catalog import (
     TableMetadata,
     build_50_table_catalog,
 )
+from slm_sql_guard.sql_agent.guardrails import (
+    GuardrailPolicyConfig,
+    InputRailResult,
+    SqlAstValidationResult,
+    SqlGuardrailEngine,
+    ViolationCode,
+)
 from slm_sql_guard.sql_agent.schema_pruner import (
     PrunedTableScore,
     PruningBenchmarkCase,
@@ -20,12 +27,17 @@ __all__ = [
     "ColumnMetadata",
     "EnterpriseDomain",
     "EnterpriseSchemaCatalog",
+    "GuardrailPolicyConfig",
+    "InputRailResult",
     "PrunedTableScore",
     "PruningBenchmarkCase",
     "PruningEvaluationReport",
     "SchemaContextPruner",
     "SchemaPruningResult",
+    "SqlAstValidationResult",
+    "SqlGuardrailEngine",
     "TableMetadata",
+    "ViolationCode",
     "build_50_table_catalog",
     "default_pruning_benchmark_cases",
 ]

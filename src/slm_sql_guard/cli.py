@@ -15,7 +15,11 @@ from slm_sql_guard.extraction.onnx_engine import (
 )
 from slm_sql_guard.extraction.qlora_trainer import QLoRAHyperparameters, QLoRATrainer
 from slm_sql_guard.extraction.synth_dataset import SyntheticDatasetGenerator
-from slm_sql_guard.sql_agent import SchemaContextPruner, build_50_table_catalog
+from slm_sql_guard.sql_agent import (
+    SchemaContextPruner,
+    SqlGuardrailEngine,
+    build_50_table_catalog,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -140,6 +144,17 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=6,
         help="Maximum seed tables to select",
+    )
+
+    val_parser = subparsers.add_parser(
+        "validate-sql",
+        help="Validate a SQL query against PostgreSQL AST and GDPR PII guardrails",
+    )
+    val_parser.add_argument(
+        "--sql",
+        type=str,
+        required=True,
+        help="Candidate SQL query to inspect",
     )
 
     return parser
@@ -281,6 +296,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
         return 0
+
+    if args.command == "validate-sql":
+        guard = SqlGuardrailEngine()
+        ast_res = guard.validate_sql_ast(args.sql)
+        print(json.dumps(ast_res.model_dump(), indent=2))
+        return 0 if ast_res.allowed else 3
 
     return 1
 
