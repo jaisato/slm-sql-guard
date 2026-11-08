@@ -2,7 +2,7 @@
 
 Todos los cambios relevantes de este proyecto se documentan en este archivo siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [Semantic Versioning](https://semver.org/lang/es/).
 
-## [0.2.0] - 2026-11-07
+## [0.2.0] - 2026-11-08
 
 ### Added
 - **Módulo 1 — Extracción Estructurada SLM (`src/slm_sql_guard/extraction/`):**
