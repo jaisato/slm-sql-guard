@@ -7,7 +7,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from slm_sql_guard.benchmarking import FinOpsSimulator, LatencyMemoryProfiler
+from slm_sql_guard.benchmarking import (
+    FinOpsSimulator,
+    LatencyMemoryProfiler,
+    benchmark_gpu_profiles,
+    probe_local_gpu_hardware,
+)
 from slm_sql_guard.cli import main as cli_main
 from slm_sql_guard.config import Settings
 from slm_sql_guard.serving import create_app
@@ -105,3 +110,25 @@ async def test_fastapi_benchmark_and_economics_endpoints(tmp_path: Path) -> None
                 json={"reference_api": "unknown-api"},
             )
             assert bad_econ.status_code == 422
+
+
+def test_gpu_hardware_probe_and_multi_profile_convergence(tmp_path: Path) -> None:
+    hw = probe_local_gpu_hardware()
+    assert isinstance(hw.gpu_available, bool)
+    assert hw.total_vram_mib >= 0.0
+
+    hw_out, profiles = benchmark_gpu_profiles(
+        tmp_path / "gpu_profiles",
+        steps=12,
+        samples_per_task=8,
+    )
+    assert hw_out.gpu_name == hw.gpu_name
+    assert [p.profile_name for p in profiles] == [
+        "qwen2.5-3b-gpu",
+        "qwen2.5-7b-gpu",
+        "llama3.1-8b-gpu",
+    ]
+    for p in profiles:
+        assert p.final_train_loss < p.initial_train_loss
+        assert p.pydantic_adherence_rate == 1.0
+        assert p.fits_detected_gpu is True

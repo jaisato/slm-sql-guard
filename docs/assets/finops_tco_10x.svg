@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 260" width="760" height="260">
+  <rect width="760" height="260" rx="12" fill="#0f172a"/>
+  <text x="24" y="28" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="15" font-weight="700">
+    FinOps TCO a Escala 10x (1,000,000 Consultas/Mes) — 98.17% Ahorro
+  </text>
+  <text x="24" y="46" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">
+    Break-even: 57,710 consultas/mes | Ahorro anual 10x vs GPT-4o sin podar: $170,196/año
+  </text>
+  <g font-family="system-ui,sans-serif"><text x="24" y="79" fill="#e2e8f0" font-size="11" font-weight="600">Claude 3.5 Sonnet (50 Tablas Sin Podar)</text><rect x="285" y="66" width="305.6" height="18" rx="4" fill="#ef4444"/><text x="598.6" y="79" fill="#f8fafc" font-size="11" font-weight="600">$18,144.00/mes (Egreso Externo)</text><text x="24" y="115" fill="#e2e8f0" font-size="11" font-weight="600">OpenAI GPT-4o (50 Tablas Sin Podar)</text><rect x="285" y="102" width="243.3" height="18" rx="4" fill="#f97316"/><text x="536.3" y="115" fill="#f8fafc" font-size="11" font-weight="600">$14,448.00/mes (Egreso Externo)</text><text x="24" y="151" fill="#e2e8f0" font-size="11" font-weight="600">OpenAI GPT-4o (Con Schema Pruning -84%)</text><rect x="285" y="138" width="77.3" height="18" rx="4" fill="#eab308"/><text x="370.3" y="151" fill="#f8fafc" font-size="11" font-weight="600">$4,592.00/mes (Egreso Externo)</text><text x="24" y="187" fill="#e2e8f0" font-size="11" font-weight="600">SLM Propio Cloud 1-GPU (ONNX FP16)</text><rect x="285" y="174" width="6.0" height="18" rx="4" fill="#22c55e"/><text x="299.0" y="187" fill="#f8fafc" font-size="11" font-weight="600">$265.00/mes (0 Egreso (GDPR Local))</text><text x="24" y="223" fill="#e2e8f0" font-size="11" font-weight="600">SLM Propio Workstation RTX 4070 8GB</text><rect x="285" y="210" width="6.0" height="18" rx="4" fill="#10b981"/><text x="299.0" y="223" fill="#f8fafc" font-size="11" font-weight="600">$95.00/mes (0 Egreso (GDPR Local))</text></g>
+</svg>

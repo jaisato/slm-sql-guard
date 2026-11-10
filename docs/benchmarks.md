@@ -10,15 +10,19 @@ El script [`scripts/run_benchmarks.py`](../scripts/run_benchmarks.py) genera los
 
 ---
 
-## 1. Convergencia QLoRA y Adherencia Estructural ONNX FP16
+## 1. Convergencia QLoRA y Adherencia Estructural ONNX FP16 (`NVIDIA GeForce RTX 4070 Laptop GPU, 8,188 MiB VRAM`)
+
+![QLoRA Convergence & 8 GB VRAM Footprint](assets/qlora_loss_convergence.svg)
 
 1. **Separación estricta sin fuga de datos (*Zero Data Leakage*):** el vocabulario y las estadísticas de escalado se ajustan exclusivamente sobre `split.train` antes de evaluar `split.val` y `split.test`.
-2. **Adaptación de bajo rango (`QLoRA`):** optimización de matrices $B \in \mathbb{R}^{d \times r}$ y $A \in \mathbb{R}^{r \times k}$ ($r=16, \alpha=32$) con descenso monótono verificable en `train_loss` y `val_loss`.
-3. **Exportación FP16 (`onnx_engine.py`):** fusión exacta $W_{\text{merged}} = W_0 + \frac{\alpha}{r}BA$, cuantización a IEEE 754 `TensorProto.FLOAT16`, verificación formal con `onnx.checker.check_model` y validación/reparación determinista contra **Pydantic v2**, alcanzando **100 % de adherencia estructural** (objetivo de diseño $\ge 99\%$) incluso bajo inyección deliberada de deriva aritmética del 15 % en líneas de factura y pedidos.
+2. **Adaptación de bajo rango (`QLoRA`):** optimización de matrices $B \in \mathbb{R}^{d \times r}$ y $A \in \mathbb{R}^{r \times k}$ ($r=16, \alpha=32$) con descenso monótono verificable en `train_loss` y `val_loss` en los tres perfiles GPU de 8 GB (`qwen2.5-3b-gpu`: `-83.70 %`, `qwen2.5-7b-gpu`: `-85.94 %`, `llama3.1-8b-gpu`: `-80.26 %`).
+3. **Exportación FP16 (`onnx_engine.py`):** fusión exacta $W_{\text{merged}} = W_0 + \frac{\alpha}{r}BA$, cuantización a IEEE 754 `TensorProto.FLOAT16` (diferencia absoluta máxima $\le 2.96 \times 10^{-4}$), verificación formal con `onnx.checker.check_model` y validación/reparación determinista contra **Pydantic v2**, alcanzando **100 % de adherencia estructural** (objetivo de diseño $\ge 99\%$) incluso bajo inyección deliberada de deriva aritmética del 15 % en líneas de factura y pedidos.
 
 ---
 
 ## 2. Rendimiento de *Dynamic Request Pooling* (`p50` / `p95` / `p99`)
+
+![Latency Distribution & Dynamic Request Pooling](assets/pooling_and_sql_latency.svg)
 
 En concurrencia asíncrona (`48` peticiones simultáneas, `batch_max_size = 8`, `batch_max_wait_ms = 10.0`):
 
@@ -37,6 +41,8 @@ En concurrencia asíncrona (`48` peticiones simultáneas, `batch_max_size = 8`, 
 ---
 
 ## 4. Simulación FinOps (`1x` = 100,000 req/mes vs `10x` = 1,000,000 req/mes)
+
+![FinOps TCO Comparison at 10x Scale](assets/finops_tco_10x.svg)
 
 Asumiendo el perfil de carga corporativo (`4,200` tokens de entrada sin podar vs `680` tokens podados, `240` tokens de salida y `12 %` de tasa de reintento por autocuración):
 

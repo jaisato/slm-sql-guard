@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import resource
+import shutil
+import subprocess
 import time
 from pathlib import Path
 
@@ -34,6 +36,139 @@ ONNX_FP16_INFER_VRAM_GB: dict[ModelProfileName, float] = {
     "qwen2.5-7b-gpu": 6.80,
     "llama3.1-8b-gpu": 7.60,
 }
+
+
+class HardwareProbeSummary(BaseModel):
+    """Detected local GPU hardware characteristics from nvidia-smi."""
+
+    gpu_available: bool
+    gpu_name: str
+    total_vram_mib: float
+    free_vram_mib: float
+    driver_version: str
+
+
+class ProfileConvergenceBenchmark(BaseModel):
+    """QLoRA convergence and ONNX FP16 extraction benchmark for a single SLM profile."""
+
+    profile_name: ModelProfileName
+    base_model_id: str
+    total_params_billions: float
+    trainable_params_millions: float
+    initial_train_loss: float
+    final_train_loss: float
+    initial_val_loss: float
+    final_val_loss: float
+    loss_reduction_pct: float
+    val_routing_accuracy: float
+    onnx_fp16_size_kb: float
+    max_abs_fp16_quant_diff: float
+    pydantic_adherence_rate: float
+    onnx_p50_ms: float
+    onnx_p95_ms: float
+    estimated_qlora_vram_gb: float
+    estimated_onnx_infer_vram_gb: float
+    fits_detected_gpu: bool
+
+
+def probe_local_gpu_hardware() -> HardwareProbeSummary:
+    """Inspect local NVIDIA GPU via nvidia-smi with deterministic CPU-only fallback."""
+    nvidia_smi = shutil.which("nvidia-smi")
+    if nvidia_smi is not None:
+        try:
+            proc = subprocess.run(
+                [
+                    nvidia_smi,
+                    "--query-gpu=name,memory.total,memory.free,driver_version",
+                    "--format=csv,noheader,nounits",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=3.0,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                first_line = proc.stdout.strip().splitlines()[0]
+                parts = [p.strip() for p in first_line.split(",")]
+                if len(parts) >= 4:
+                    return HardwareProbeSummary(
+                        gpu_available=True,
+                        gpu_name=parts[0],
+                        total_vram_mib=float(parts[1]),
+                        free_vram_mib=float(parts[2]),
+                        driver_version=parts[3],
+                    )
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    return HardwareProbeSummary(
+        gpu_available=False,
+        gpu_name="CPU-only Execution Environment",
+        total_vram_mib=0.0,
+        free_vram_mib=0.0,
+        driver_version="N/A",
+    )
+
+
+def benchmark_gpu_profiles(
+    output_dir: Path,
+    steps: int = 36,
+    samples_per_task: int = 24,
+) -> tuple[HardwareProbeSummary, list[ProfileConvergenceBenchmark]]:
+    """Run QLoRA training, ONNX FP16 export, and Pydantic v2 adherence across 8GB GPU profiles."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    hw = probe_local_gpu_hardware()
+    detected_vram_gb = hw.total_vram_mib / 1024.0 if hw.gpu_available else 8.0
+
+    split = SyntheticDatasetGenerator(seed=42).generate_dataset(samples_per_task=samples_per_task)
+    gpu_profiles: tuple[ModelProfileName, ...] = (
+        "qwen2.5-3b-gpu",
+        "qwen2.5-7b-gpu",
+        "llama3.1-8b-gpu",
+    )
+    results: list[ProfileConvergenceBenchmark] = []
+
+    for idx, prof in enumerate(gpu_profiles):
+        prof_dir = output_dir / prof
+        hp = QLoRAHyperparameters(profile_name=prof, seed=42 + idx)
+        trainer = QLoRATrainer(hyperparams=hp, vram_budget_gb=8.0)
+        train_report = trainer.train(split, output_dir=prof_dir, steps=steps)
+
+        adapter_path = Path(train_report.adapter_weights_path)
+        onnx_path = prof_dir / "model_fp16.onnx"
+        export_report = export_qlora_to_onnx_fp16(adapter_path, onnx_path)
+
+        extractor = OnnxStructuredExtractor(
+            onnx_model_path=onnx_path,
+            adapter_npz_path=adapter_path,
+        )
+        adherence = extractor.evaluate_pydantic_adherence(split.test, inject_drift_ratio=0.15)
+        infer_vram = ONNX_FP16_INFER_VRAM_GB[prof]
+
+        results.append(
+            ProfileConvergenceBenchmark(
+                profile_name=prof,
+                base_model_id=train_report.base_model_id,
+                total_params_billions=train_report.total_params_billions,
+                trainable_params_millions=train_report.trainable_params_millions,
+                initial_train_loss=train_report.initial_train_loss,
+                final_train_loss=train_report.final_train_loss,
+                initial_val_loss=train_report.initial_val_loss,
+                final_val_loss=train_report.final_val_loss,
+                loss_reduction_pct=train_report.loss_reduction_pct,
+                val_routing_accuracy=train_report.val_schema_routing_accuracy,
+                onnx_fp16_size_kb=round(export_report.fp16_weight_bytes / 1024.0, 2),
+                max_abs_fp16_quant_diff=round(export_report.max_abs_quantization_diff, 6),
+                pydantic_adherence_rate=adherence.pydantic_adherence_rate,
+                onnx_p50_ms=adherence.p50_latency_ms,
+                onnx_p95_ms=adherence.p95_latency_ms,
+                estimated_qlora_vram_gb=train_report.peak_vram_gb,
+                estimated_onnx_infer_vram_gb=infer_vram,
+                fits_detected_gpu=(
+                    train_report.peak_vram_gb <= detected_vram_gb and infer_vram <= detected_vram_gb
+                ),
+            )
+        )
+    return hw, results
 
 
 class StageLatencySummary(BaseModel):
