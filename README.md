@@ -144,6 +144,15 @@ uv run slm-sql-guard query-sql --question "Códigos de empleados" --initial-sql 
 uv run slm-sql-guard finops --monthly-queries 100000 --reference-api gpt-4o
 ```
 
+El validador distingue las columnas de los alias que representan una fila completa:
+`SELECT id FROM employees id` conserva la precedencia de columnas de PostgreSQL.
+Los alias de `JOIN` mantienen la clasificación de sus tablas de origen, por lo que
+`row_to_json(j)` o `j.*` se bloquean si `j` contiene PII. El renombrado de columnas
+de estos `JOIN` también se rechaza. Con la versión fijada de SQLGlot, los `JOIN`
+parentizados anidados que contienen tablas con PII se rechazan de forma conservadora;
+expresa cada etapa mediante una subconsulta `SELECT` de columnas seguras. Las pruebas
+cubren estos casos concretos, sin constituir una garantía exhaustiva sobre todo SQL.
+
 ### Despliegue Completo con Docker Compose (PostgreSQL 17 de 50 Tablas + FastAPI + Streamlit)
 ```bash
 make up
