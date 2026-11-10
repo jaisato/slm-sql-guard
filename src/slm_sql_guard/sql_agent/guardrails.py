@@ -11,6 +11,7 @@ import yaml
 from pydantic import BaseModel, Field
 from sqlglot import exp
 from sqlglot.errors import ParseError
+from sqlglot.optimizer.scope import Scope, traverse_scope
 
 from slm_sql_guard.sql_agent.catalog import EnterpriseSchemaCatalog, build_50_table_catalog
 
@@ -277,12 +278,31 @@ class SqlGuardrailEngine:
                         ast_node_types=ast_nodes,
                     )
 
-        # 3. Collect CTE aliases and physical tables
-        cte_names = {
-            cte.alias_or_name.lower() for cte in root.find_all(exp.CTE) if cte.alias_or_name
+        # 3. Resolve physical sources within their SQL scope. A CTE name must not
+        # hide a schema-qualified table or a table in the CTE's own definition.
+        scopes = list(traverse_scope(root))
+        scope_by_expression = {id(scope.expression): scope for scope in scopes}
+        physical_source_ids = {
+            id(source)
+            for scope in scopes
+            for source in scope.sources.values()
+            if isinstance(source, exp.Table)
         }
-        alias_to_table: dict[str, str] = {}
         physical_tables: list[str] = []
+
+        def resolve_table(node: exp.Expression, name: str) -> str | None:
+            current: exp.Expr | None = node
+            while current is not None and id(current) not in scope_by_expression:
+                current = current.parent
+            scope: Scope | None = scope_by_expression.get(id(current))
+            while scope is not None:
+                sources = {alias.lower(): source for alias, source in scope.sources.items()}
+                if name in sources:
+                    source = sources[name]
+                    # Derived/CTE projections are validated in their own scope.
+                    return source.name.lower() if isinstance(source, exp.Table) else None
+                scope = scope.parent
+            return None
 
         forbidden_sys = {
             s.lower()
@@ -305,7 +325,7 @@ class SqlGuardrailEngine:
                     original_sql=sql,
                     ast_node_types=ast_nodes,
                 )
-            if t_name in cte_names:
+            if id(tbl_node) not in physical_source_ids:
                 continue
             if t_name not in self._table_map:
                 return SqlAstValidationResult(
@@ -317,9 +337,16 @@ class SqlGuardrailEngine:
                 )
             if t_name not in physical_tables:
                 physical_tables.append(t_name)
-            alias = tbl_node.alias.lower() if tbl_node.alias else t_name
-            alias_to_table[alias] = t_name
-            alias_to_table[t_name] = t_name
+            if tbl_node.alias_column_names and t_name in self._pii_by_table:
+                return SqlAstValidationResult(
+                    allowed=False,
+                    violation_code="GDPR_PII_COLUMN_ACCESS",
+                    violation_message="Renaming columns of a PII table hides their classification.",
+                    original_sql=sql,
+                    referenced_tables=physical_tables,
+                    blocked_pii_columns=sorted(self._pii_by_table[t_name]),
+                    ast_node_types=ast_nodes,
+                )
 
         # 4. Block SELECT * on tables that contain GDPR PII columns
         if self.policy.disallow_select_star_on_pii_tables:
@@ -330,7 +357,7 @@ class SqlGuardrailEngine:
                     continue
                 if isinstance(parent, exp.Column) and parent.table:
                     qualifier = parent.table.lower()
-                    resolved_tbl = alias_to_table.get(qualifier, qualifier)
+                    resolved_tbl = resolve_table(parent, qualifier)
                     if resolved_tbl in self._pii_by_table:
                         return SqlAstValidationResult(
                             allowed=False,
@@ -375,8 +402,15 @@ class SqlGuardrailEngine:
                 referenced_cols.append(col_name)
 
             qualifier = col_node.table.lower() if col_node.table else ""
-            if qualifier and qualifier in alias_to_table:
-                target_table = alias_to_table[qualifier]
+            target_table = resolve_table(col_node, qualifier) if qualifier else None
+            whole_row_table = resolve_table(col_node, col_name) if not qualifier else None
+            if whole_row_table in self._pii_by_table:
+                # PostgreSQL treats a bare table alias as a composite whole-row
+                # value, including inside row_to_json/to_jsonb and aggregates.
+                blocked_pii.extend(
+                    f"{whole_row_table}.{column}" for column in self._pii_by_table[whole_row_table]
+                )
+            elif target_table is not None:
                 if col_name in self._pii_by_table.get(target_table, set()):
                     blocked_pii.append(f"{target_table}.{col_name}")
             elif col_name in self._global_pii:
