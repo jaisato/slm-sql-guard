@@ -10,6 +10,7 @@ import pytest
 from slm_sql_guard.sql_agent import (
     PostgresReadOnlyExecutor,
     SelfHealingSqlAgent,
+    SqlGuardrailEngine,
     build_50_table_catalog,
 )
 
@@ -51,6 +52,37 @@ def test_live_postgres_17_provisions_all_50_corporate_tables(
     assert res.succeeded is True
     assert res.read_only_enforced is True
     assert res.row_count == 3
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT row_to_json(e) FROM employees e",
+        "WITH employees AS (SELECT 1 AS id) SELECT e.* FROM public.employees e",
+        "WITH employees AS (SELECT * FROM employees) SELECT * FROM employees",
+        "SELECT e.national_id FROM employees e WHERE EXISTS (SELECT 1 FROM regions e)",
+    ],
+)
+def test_live_postgres_readonly_role_does_not_prevent_composite_pii_reads(
+    live_postgres_dsns: tuple[str, str], sql: str
+) -> None:
+    _, readonly_dsn = live_postgres_dsns
+    # Synthetic fixtures prove why READ ONLY alone is not a privacy boundary.
+    raw = PostgresReadOnlyExecutor(readonly_dsn).execute_readonly(sql)
+    assert raw.succeeded is True
+    assert raw.rows
+    assert any(
+        "national_id" in row
+        or any(isinstance(value, dict) and "national_id" in value for value in row.values())
+        for row in raw.rows
+    )
+
+    assert SqlGuardrailEngine().validate_sql_ast(sql).allowed is False
+    agent = SelfHealingSqlAgent(executor=PostgresReadOnlyExecutor(readonly_dsn))
+    blocked = agent.answer("List employee codes", initial_sql_override=sql)
+    assert blocked.status == "BLOCKED_BY_AST_GUARD"
+    assert blocked.rows == []
 
 
 @pytest.mark.integration
