@@ -80,16 +80,22 @@ flowchart TD
 | **SQLGlot AST + GDPR PII Validator** | `0.242` | `2.868` | `3.420` | `1,172.83` | 100 % bloqueo PII/DDL antes de BD |
 | **Pipeline Text-to-SQL End-to-End** (incl. Self-Healing) | `3.120` | `4.471` | `4.644` | `303.05` | 100 % recuperación en 1 iteración |
 
-### 4.2 Perfiles de Hardware y Presupuesto de 8 GB VRAM
+### 4.2 Perfiles de Hardware y Convergencia QLoRA en GPU de 8 GB VRAM (`NVIDIA GeForce RTX 4070 Laptop GPU`)
 
-| Perfil SLM (`SLM_SQL_GUARD_MODEL_PROFILE`) | Modelo Base Referencia | Parámetros | VRAM Entrenamiento QLoRA (4-bit NF4) | VRAM Inferencia ONNX FP16 | Apto GPU 8 GB (RTX 4070) |
-|---|---|---:|---:|---:|:---:|
-| `smoke-cpu` | `HuggingFaceTB/SmolLM2-135M-Instruct` | `0.135 B` | `0.4 GB` | `0.15 GB` | Sí (CPU / CI) |
-| `qwen2.5-3b-gpu` | `Qwen/Qwen2.5-3B-Instruct` | `3.09 B` | `2.9 GB` | `3.40 GB` | Sí |
-| `qwen2.5-7b-gpu` | `Qwen/Qwen2.5-7B-Instruct` | `7.61 B` | `5.4 GB` | `6.80 GB` | Sí |
-| `llama3.1-8b-gpu` | `meta-llama/Llama-3.1-8B-Instruct` | `8.03 B` | `5.8 GB` | `7.60 GB` | Sí |
+![QLoRA Convergence & 8 GB VRAM Footprint](docs/assets/qlora_loss_convergence.svg)
+
+| Perfil SLM (`SLM_SQL_GUARD_MODEL_PROFILE`) | Modelo Base Referencia | Parámetros (Entrenables QLoRA) | `train_loss` Inicial $\rightarrow$ Final | `val_loss` Inicial $\rightarrow$ Final | Adherencia Pydantic v2 (`ONNX FP16`) | VRAM QLoRA / ONNX FP16 | Apto RTX 4070 (`8,188 MiB`) |
+|---|---|---:|---:|---:|---:|---:|:---:|
+| `smoke-cpu` | `HuggingFaceTB/SmolLM2-135M-Instruct` | `0.135 B` (`1.05 M`) | `1.388` $\rightarrow$ `0.226` | `1.389` $\rightarrow$ `0.227` | **100 %** | `0.4 GB` / `0.15 GB` | Sí (CPU / CI) |
+| `qwen2.5-3b-gpu` | `Qwen/Qwen2.5-3B-Instruct` | `3.09 B` (`24.14 M`) | `1.388` $\rightarrow$ `0.226` (`-83.70 %`) | `1.389` $\rightarrow$ `0.227` | **100 %** (`p50=0.168 ms`) | `2.88 GB` / `3.40 GB` | Sí |
+| `qwen2.5-7b-gpu` | `Qwen/Qwen2.5-7B-Instruct` | `7.61 B` (`59.45 M`) | `1.388` $\rightarrow$ `0.195` (`-85.94 %`) | `1.389` $\rightarrow$ `0.196` | **100 %** (`p50=0.060 ms`) | `5.38 GB` / `6.80 GB` | Sí |
+| `llama3.1-8b-gpu` | `meta-llama/Llama-3.1-8B-Instruct` | `8.03 B` (`62.73 M`) | `1.398` $\rightarrow$ `0.276` (`-80.26 %`) | `1.398` $\rightarrow$ `0.279` | **100 %** (`p50=0.076 ms`) | `5.78 GB` / `7.60 GB` | Sí |
+
+![Latency Distribution & Dynamic Request Pooling](docs/assets/pooling_and_sql_latency.svg)
 
 ### 4.3 Economía de Servicio FinOps: Volumen Base (`1x` = 100k/mes) vs Escala (`10x` = 1M/mes)
+
+![FinOps TCO Comparison at 10x Scale](docs/assets/finops_tco_10x.svg)
 
 | Proveedor / Arquitectura | Egreso Datos Externo | USD / 1k Consultas | Coste Mensual `1x` (100k) | Coste Mensual `10x` (1M) | Coste Anual `10x` |
 |---|:---:|---:|---:|---:|---:|
