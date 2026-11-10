@@ -62,6 +62,9 @@ def test_live_postgres_17_provisions_all_50_corporate_tables(
         "WITH employees AS (SELECT 1 AS id) SELECT e.* FROM public.employees e",
         "WITH employees AS (SELECT * FROM employees) SELECT * FROM employees",
         "SELECT e.national_id FROM employees e WHERE EXISTS (SELECT 1 FROM regions e)",
+        "SELECT row_to_json(j) FROM (employees e JOIN regions r ON true) j",
+        "SELECT j.* FROM (employees e JOIN regions r ON true) j",
+        "SELECT j.national_id FROM (employees e JOIN regions r ON true) j",
     ],
 )
 def test_live_postgres_readonly_role_does_not_prevent_composite_pii_reads(
@@ -83,6 +86,30 @@ def test_live_postgres_readonly_role_does_not_prevent_composite_pii_reads(
     blocked = agent.answer("List employee codes", initial_sql_override=sql)
     assert blocked.status == "BLOCKED_BY_AST_GUARD"
     assert blocked.rows == []
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT id FROM employees id",
+        "SELECT employee_code FROM employees employee_code",
+        "SELECT j.employee_code FROM (employees e JOIN regions r ON true) j",
+        "SELECT row_to_json(j) FROM (regions r JOIN countries c ON true) j",
+        "WITH x(e) AS (SELECT employee_code FROM employees) "
+        "SELECT e FROM x JOIN employees e ON true",
+    ],
+)
+def test_live_postgres_safe_alias_collisions_and_joins_remain_queryable(
+    live_postgres_dsns: tuple[str, str], sql: str
+) -> None:
+    _, readonly_dsn = live_postgres_dsns
+    guard = SqlGuardrailEngine().validate_sql_ast(sql)
+    assert guard.allowed, guard.violation_message
+    assert guard.sanitized_sql is not None
+    raw = PostgresReadOnlyExecutor(readonly_dsn).execute_readonly(guard.sanitized_sql)
+    assert raw.succeeded
+    assert raw.rows
 
 
 @pytest.mark.integration

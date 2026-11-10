@@ -290,19 +290,115 @@ class SqlGuardrailEngine:
         }
         physical_tables: list[str] = []
 
-        def resolve_table(node: exp.Expression, name: str) -> str | None:
+        def enclosing_scope(node: exp.Expression) -> Scope | None:
             current: exp.Expr | None = node
             while current is not None and id(current) not in scope_by_expression:
                 current = current.parent
-            scope: Scope | None = scope_by_expression.get(id(current))
+            return scope_by_expression.get(id(current))
+
+        def visible_sources(scope: Scope) -> list[exp.Table | Scope]:
+            sources = {name: pair[1] for name, pair in scope.selected_sources.items()}
+            if isinstance(scope.expression, exp.Table):
+                # sqlglot omits the leading relation of a parenthesized JOIN
+                # from selected_sources, but retains it in sources.
+                name = scope.expression.alias_or_name
+                sources[name] = scope.sources[name]
+            return list(sources.values())
+
+        def source_tables(source: exp.Table | Scope) -> set[str]:
+            if isinstance(source, exp.Table):
+                return {source.name.lower()}
+            if isinstance(source.expression, exp.Table):
+                return {
+                    table for child in visible_sources(source) for table in source_tables(child)
+                }
+            # SELECT projections are inspected in their own scope. A JOIN has
+            # no projection and must retain the classifications of its inputs.
+            return set()
+
+        def resolve_tables(node: exp.Expression, name: str) -> set[str]:
+            scope = enclosing_scope(node)
             while scope is not None:
                 sources = {alias.lower(): source for alias, source in scope.sources.items()}
                 if name in sources:
-                    source = sources[name]
-                    # Derived/CTE projections are validated in their own scope.
-                    return source.name.lower() if isinstance(source, exp.Table) else None
+                    return source_tables(sources[name])
                 scope = scope.parent
-            return None
+            return set()
+
+        def source_columns(source: exp.Table | Scope, seen: set[int]) -> set[str]:
+            if isinstance(source, exp.Table):
+                table = self._table_map.get(source.name.lower())
+                table_names = [col.name.lower() for col in table.columns] if table else []
+                aliases = [name.lower() for name in source.alias_column_names]
+                return set(aliases + table_names[len(aliases) :])
+            if id(source) in seen:
+                return set()
+            seen = seen | {id(source)}
+            outputs = (
+                source.expression.named_selects if isinstance(source.expression, exp.Query) else []
+            )
+            names = {name.lower() for name in outputs if name != "*"}
+            if isinstance(source.expression, exp.Table) or source.expression.is_star:
+                names.update(
+                    name
+                    for child in visible_sources(source)
+                    for name in source_columns(child, seen)
+                )
+            # CTE/subquery column aliases replace names positionally. Include
+            # unrenamed output names for a partial alias list.
+            if source.outer_columns:
+                names = {name.lower() for name in source.outer_columns}
+                names.update(name.lower() for name in outputs[len(source.outer_columns) :])
+            return names
+
+        def visible_column(node: exp.Expression, name: str) -> bool:
+            scope = enclosing_scope(node)
+            while scope is not None:
+                if any(name in source_columns(source, set()) for source in visible_sources(scope)):
+                    return True
+                scope = scope.parent
+            return False
+
+        # sqlglot 30's scope traversal drops outer JOIN operands when the
+        # leading operand is itself a parenthesized JOIN. Fail closed for this
+        # unsupported shape on PII tables, rather than inventing safe lineage.
+        for subquery in root.find_all(exp.Subquery):
+            if isinstance(subquery.this, exp.Subquery):
+                pii = {
+                    f"{table.name.lower()}.{column}"
+                    for table in subquery.find_all(exp.Table)
+                    for column in self._pii_by_table.get(table.name.lower(), set())
+                }
+                if pii:
+                    return SqlAstValidationResult(
+                        allowed=False,
+                        violation_code="GDPR_PII_COLUMN_ACCESS",
+                        violation_message=(
+                            "Nested parenthesized PII joins require explicit SELECT projections."
+                        ),
+                        original_sql=sql,
+                        blocked_pii_columns=sorted(pii),
+                        ast_node_types=ast_nodes,
+                    )
+
+        for scope in scopes:
+            if isinstance(scope.expression, exp.Table) and scope.outer_columns:
+                pii = {
+                    f"{table}.{column}"
+                    for table in source_tables(scope)
+                    for column in self._pii_by_table.get(table, set())
+                }
+                if pii:
+                    return SqlAstValidationResult(
+                        allowed=False,
+                        violation_code="GDPR_PII_COLUMN_ACCESS",
+                        violation_message=(
+                            "Renaming columns of a PII join hides their classification."
+                        ),
+                        original_sql=sql,
+                        blocked_pii_columns=sorted(pii),
+                        ast_node_types=ast_nodes,
+                    )
 
         forbidden_sys = {
             s.lower()
@@ -357,19 +453,24 @@ class SqlGuardrailEngine:
                     continue
                 if isinstance(parent, exp.Column) and parent.table:
                     qualifier = parent.table.lower()
-                    resolved_tbl = resolve_table(parent, qualifier)
-                    if resolved_tbl in self._pii_by_table:
+                    resolved_tables = resolve_tables(parent, qualifier)
+                    pii_tables = resolved_tables & self._pii_by_table.keys()
+                    if pii_tables:
+                        leaked = sorted(
+                            {column for table in pii_tables for column in self._pii_by_table[table]}
+                        )
                         return SqlAstValidationResult(
                             allowed=False,
                             violation_code="SELECT_STAR_ON_PII_TABLE",
                             violation_message=(
-                                f"Wildcard '{qualifier}.*' is prohibited on table '{resolved_tbl}' "
+                                f"Wildcard '{qualifier}.*' is prohibited on tables "
+                                f"{sorted(pii_tables)} "
                                 f"because it contains GDPR PII columns: "
-                                f"{sorted(self._pii_by_table[resolved_tbl])}."
+                                f"{leaked}."
                             ),
                             original_sql=sql,
                             referenced_tables=physical_tables,
-                            blocked_pii_columns=sorted(self._pii_by_table[resolved_tbl]),
+                            blocked_pii_columns=leaked,
                             ast_node_types=ast_nodes,
                         )
                 else:
@@ -402,17 +503,26 @@ class SqlGuardrailEngine:
                 referenced_cols.append(col_name)
 
             qualifier = col_node.table.lower() if col_node.table else ""
-            target_table = resolve_table(col_node, qualifier) if qualifier else None
-            whole_row_table = resolve_table(col_node, col_name) if not qualifier else None
-            if whole_row_table in self._pii_by_table:
+            target_tables = resolve_tables(col_node, qualifier) if qualifier else set()
+            whole_row_tables = (
+                resolve_tables(col_node, col_name)
+                if not qualifier and not visible_column(col_node, col_name)
+                else set()
+            )
+            if whole_row_tables & self._pii_by_table.keys():
                 # PostgreSQL treats a bare table alias as a composite whole-row
                 # value, including inside row_to_json/to_jsonb and aggregates.
                 blocked_pii.extend(
-                    f"{whole_row_table}.{column}" for column in self._pii_by_table[whole_row_table]
+                    f"{table}.{column}"
+                    for table in whole_row_tables
+                    for column in self._pii_by_table.get(table, set())
                 )
-            elif target_table is not None:
-                if col_name in self._pii_by_table.get(target_table, set()):
-                    blocked_pii.append(f"{target_table}.{col_name}")
+            elif target_tables:
+                blocked_pii.extend(
+                    f"{table}.{col_name}"
+                    for table in target_tables
+                    if col_name in self._pii_by_table.get(table, set())
+                )
             elif col_name in self._global_pii:
                 matching_tables = [
                     t for t in physical_tables if col_name in self._pii_by_table.get(t, set())
