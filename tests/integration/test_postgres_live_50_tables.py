@@ -65,6 +65,8 @@ def test_live_postgres_17_provisions_all_50_corporate_tables(
         "SELECT row_to_json(j) FROM (employees e JOIN regions r ON true) j",
         "SELECT j.* FROM (employees e JOIN regions r ON true) j",
         "SELECT j.national_id FROM (employees e JOIN regions r ON true) j",
+        "SELECT (WITH e AS (SELECT 1) SELECT row_to_json(e.*)) FROM employees e",
+        "SELECT (WITH e AS (SELECT 1) SELECT row_to_json(e)) FROM employees e",
     ],
 )
 def test_live_postgres_readonly_role_does_not_prevent_composite_pii_reads(
