@@ -296,21 +296,23 @@ class SqlGuardrailEngine:
                 current = current.parent
             return scope_by_expression.get(id(current))
 
-        def visible_sources(scope: Scope) -> list[exp.Table | Scope]:
+        def bound_sources(scope: Scope) -> dict[str, exp.Table | Scope]:
             sources = {name: pair[1] for name, pair in scope.selected_sources.items()}
             if isinstance(scope.expression, exp.Table):
                 # sqlglot omits the leading relation of a parenthesized JOIN
                 # from selected_sources, but retains it in sources.
                 name = scope.expression.alias_or_name
                 sources[name] = scope.sources[name]
-            return list(sources.values())
+            return sources
 
         def source_tables(source: exp.Table | Scope) -> set[str]:
             if isinstance(source, exp.Table):
                 return {source.name.lower()}
             if isinstance(source.expression, exp.Table):
                 return {
-                    table for child in visible_sources(source) for table in source_tables(child)
+                    table
+                    for child in bound_sources(source).values()
+                    for table in source_tables(child)
                 }
             # SELECT projections are inspected in their own scope. A JOIN has
             # no projection and must retain the classifications of its inputs.
@@ -319,7 +321,8 @@ class SqlGuardrailEngine:
         def resolve_tables(node: exp.Expression, name: str) -> set[str]:
             scope = enclosing_scope(node)
             while scope is not None:
-                sources = {alias.lower(): source for alias, source in scope.sources.items()}
+                # Available but unused CTEs do not shadow correlated FROM bindings.
+                sources = {alias.lower(): source for alias, source in bound_sources(scope).items()}
                 if name in sources:
                     return source_tables(sources[name])
                 scope = scope.parent
@@ -341,7 +344,7 @@ class SqlGuardrailEngine:
             if isinstance(source.expression, exp.Table) or source.expression.is_star:
                 names.update(
                     name
-                    for child in visible_sources(source)
+                    for child in bound_sources(source).values()
                     for name in source_columns(child, seen)
                 )
             # CTE/subquery column aliases replace names positionally. Include
@@ -354,7 +357,10 @@ class SqlGuardrailEngine:
         def visible_column(node: exp.Expression, name: str) -> bool:
             scope = enclosing_scope(node)
             while scope is not None:
-                if any(name in source_columns(source, set()) for source in visible_sources(scope)):
+                if any(
+                    name in source_columns(source, set())
+                    for source in bound_sources(scope).values()
+                ):
                     return True
                 scope = scope.parent
             return False

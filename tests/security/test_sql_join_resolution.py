@@ -19,6 +19,8 @@ from slm_sql_guard.sql_agent import SelfHealingSqlAgent, SqlGuardrailEngine
         "SELECT j FROM (regions r JOIN (countries c JOIN employees e ON true) x ON true) j",
         "SELECT hidden FROM (employees e JOIN regions r ON true) j(a,b,c,d,e,f,g,hidden)",
         "WITH unused AS (SELECT id AS e FROM regions) SELECT e FROM employees e",
+        "SELECT (WITH e AS (SELECT 1) SELECT row_to_json(e.*)) FROM employees e",
+        "SELECT (WITH e AS (SELECT 1) SELECT row_to_json(e)) FROM employees e",
     ],
 )
 def test_join_row_or_unused_cte_cannot_hide_pii(sql: str) -> None:
@@ -46,6 +48,7 @@ def test_join_row_or_unused_cte_cannot_hide_pii(sql: str) -> None:
         "SELECT j FROM ((regions r JOIN countries c ON true) x JOIN regions r2 ON true) j",
         "SELECT code FROM (regions r JOIN countries c ON true) j(code)",
         "SELECT (SELECT id) FROM employees id",
+        "SELECT (WITH e AS (SELECT 1 AS id) SELECT row_to_json(e) FROM e) FROM employees outer_e",
         "WITH x(e) AS (SELECT employee_code FROM employees) "
         "SELECT e FROM x JOIN employees e ON true",
         "SELECT e FROM (SELECT employee_code AS e FROM employees) x JOIN employees e ON true",
