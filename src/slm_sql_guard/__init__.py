@@ -2,7 +2,7 @@
 
 from slm_sql_guard.config import MODEL_PROFILE_SPECS, ModelProfileSpec, Settings, get_settings
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 __all__ = [
     "MODEL_PROFILE_SPECS",

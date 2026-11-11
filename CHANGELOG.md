@@ -2,6 +2,14 @@
 
 Todos los cambios relevantes de este proyecto se documentan en este archivo siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [Semantic Versioning](https://semver.org/lang/es/).
 
+## [0.2.1] - 2026-11-11
+
+### Security
+- **Endurecimiento del motor AST `SqlGuardrailEngine` (`src/slm_sql_guard/sql_agent/guardrails.py`):**
+  - Bloqueo determinista de referencias a filas compuestas (`SELECT u FROM ...`) y *bypasses* de columnas GDPR PII mediante alias con ámbito (#19).
+  - Preservación de la procedencia en cláusulas `JOIN` (`USING`, `NATURAL JOIN`) y precedencia estricta de columnas no calificadas frente a tablas con PII (#20).
+  - Resolución de alias correlacionados desde fuentes enlazadas en subconsultas y expresiones `LATERAL` (#21), respaldada por nuevas suites adversariales (`test_sql_failure_boundaries.py`, `test_sql_join_resolution.py`, `test_sql_scope_privacy.py`) y pruebas en vivo sobre PostgreSQL 17.
+
 ## [0.2.0] - 2026-11-08
 
 ### Added

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "slm-sql-guard"
-version = "0.2.0"
+version = "0.2.1"
 description = "SLM Structured Extraction Engine (QLoRA + ONNX FP16), Guardrailed Text-to-SQL Agent (50-Table PostgreSQL, AST + GDPR PII Blocking, Self-Healing Loop) & Latency/FinOps Benchmarking"
 readme = "README.md"
 license = { file = "LICENSE" }
